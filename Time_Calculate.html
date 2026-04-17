@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Work Time Calculator</title>
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        background: #f4f6f8;
+        display: flex;
+        justify-content: center;
+        padding: 40px;
+    }
+    .container {
+        background: white;
+        padding: 20px;
+        border-radius: 12px;
+        width: 320px;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    }
+    h2 { text-align: center; }
+    label { display: block; margin-top: 10px; }
+    input, select, button {
+        width: 100%;
+        padding: 8px;
+        margin-top: 5px;
+        border-radius: 6px;
+        border: 1px solid #ccc;
+    }
+    button {
+        margin-top: 15px;
+        background: #007bff;
+        color: white;
+        border: none;
+        cursor: pointer;
+    }
+    .result {
+        margin-top: 15px;
+        padding: 10px;
+        background: #eef;
+        border-radius: 6px;
+    }
+    .warning { color: red; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Time Calculator</h2>
+
+    <label>Mode</label>
+    <select id="mode">
+        <option value="clock">Clock In/Out</option>
+        <option value="manual">Manual Hours</option>
+    </select>
+
+    <div id="clockInputs">
+        <label>Clock In</label>
+        <input type="time" id="clockIn">
+
+        <label>Clock Out</label>
+        <input type="time" id="clockOut">
+    </div>
+
+    <div id="manualInputs" style="display:none;">
+        <label>Total Hours</label>
+        <input type="number" id="manualHours" step="0.1">
+    </div>
+
+    <label>Break (minutes)</label>
+    <input type="number" id="breakTime" value="0">
+
+    <label>Current Weekly Hours</label>
+    <input type="number" id="weeklyHours" value="0" step="0.1">
+
+    <button onclick="calculate()">Calculate</button>
+
+    <div class="result" id="result"></div>
+</div>
+
+<script>
+function calculate() {
+    const mode = document.getElementById('mode').value;
+    const breakMinutes = parseFloat(document.getElementById('breakTime').value) || 0;
+    const weekly = parseFloat(document.getElementById('weeklyHours').value) || 0;
+
+    let workedHours = 0;
+
+    if (mode === 'clock') {
+        const inTime = document.getElementById('clockIn').value;
+        const outTime = document.getElementById('clockOut').value;
+
+        if (!inTime || !outTime) {
+            alert('Please enter clock in and out times');
+            return;
+        }
+
+        const start = new Date(`1970-01-01T${inTime}:00`);
+        let end = new Date(`1970-01-01T${outTime}:00`);
+
+        // Handle overnight shift
+        if (end < start) {
+            end.setDate(end.getDate() + 1);
+        }
+
+        workedHours = (end - start) / (1000 * 60 * 60);
+    } else {
+        workedHours = parseFloat(document.getElementById('manualHours').value) || 0;
+    }
+
+    let netHours = workedHours - (breakMinutes / 60);
+    if (netHours < 0) netHours = 0;
+
+    const totalWeek = weekly + netHours;
+    const remaining = 20 - totalWeek;
+
+    let resultHTML = `
+        <p><strong>Today's Hours:</strong> ${netHours.toFixed(2)} h</p>
+        <p><strong>Weekly Total:</strong> ${totalWeek.toFixed(2)} h</p>
+        <p><strong>Remaining:</strong> ${remaining.toFixed(2)} h</p>
+    `;
+
+    if (totalWeek > 20) {
+        resultHTML += `<p class="warning">⚠ Exceeds 20 hour weekly limit!</p>`;
+    }
+
+    document.getElementById('result').innerHTML = resultHTML;
+}
+
+// Toggle mode
+const modeSelect = document.getElementById('mode');
+modeSelect.addEventListener('change', () => {
+    if (modeSelect.value === 'clock') {
+        document.getElementById('clockInputs').style.display = 'block';
+        document.getElementById('manualInputs').style.display = 'none';
+    } else {
+        document.getElementById('clockInputs').style.display = 'none';
+        document.getElementById('manualInputs').style.display = 'block';
+    }
+});
+</script>
+
+</body>
+</html>
