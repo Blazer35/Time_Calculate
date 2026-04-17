@@ -5,43 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Work Time Calculator</title>
 <style>
-    body {
-        font-family: Arial, sans-serif;
-        background: #f4f6f8;
-        display: flex;
-        justify-content: center;
-        padding: 40px;
-    }
-    .container {
-        background: white;
-        padding: 20px;
-        border-radius: 12px;
-        width: 320px;
-        box-shadow: 0 4px 10px rgba(0,0,0,0.1);
-    }
+    body { font-family: Arial, sans-serif; background: #f4f6f8; display: flex; justify-content: center; padding: 40px; }
+    .container { background: white; padding: 20px; border-radius: 12px; width: 360px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
     h2 { text-align: center; }
     label { display: block; margin-top: 10px; }
-    input, select, button {
-        width: 100%;
-        padding: 8px;
-        margin-top: 5px;
-        border-radius: 6px;
-        border: 1px solid #ccc;
-    }
-    button {
-        margin-top: 15px;
-        background: #007bff;
-        color: white;
-        border: none;
-        cursor: pointer;
-    }
-    .result {
-        margin-top: 15px;
-        padding: 10px;
-        background: #eef;
-        border-radius: 6px;
-    }
+    input, select, button { width: 100%; padding: 8px; margin-top: 5px; border-radius: 6px; border: 1px solid #ccc; }
+    button { margin-top: 15px; background: #007bff; color: white; border: none; cursor: pointer; }
+    .result { margin-top: 15px; padding: 10px; background: #eef; border-radius: 6px; }
     .warning { color: red; font-weight: bold; }
+    .log { margin-top: 15px; max-height: 150px; overflow-y: auto; font-size: 14px; }
+    .entry { padding: 5px; border-bottom: 1px solid #ddd; }
 </style>
 </head>
 <body>
@@ -64,26 +37,54 @@
     </div>
 
     <div id="manualInputs" style="display:none;">
-        <label>Total Hours</label>
-        <input type="number" id="manualHours" step="0.1">
+        <label>Total Hours (HH:MM)</label>
+        <input type="text" id="manualHours" placeholder="e.g. 08:52">
     </div>
 
-    <label>Break (minutes)</label>
-    <input type="number" id="breakTime" value="0">
+    <label>Break (auto-calculated)</label>
+    <input type="text" id="breakTime" disabled placeholder="Auto">
 
-    <label>Current Weekly Hours</label>
-    <input type="number" id="weeklyHours" value="0" step="0.1">
-
-    <button onclick="calculate()">Calculate</button>
+    <button onclick="calculate()">Add Entry</button>
+    <button onclick="clearWeek()" style="background:#dc3545;">Clear Week</button>
 
     <div class="result" id="result"></div>
+
+    <div class="log" id="log"></div>
 </div>
 
 <script>
+const STORAGE_KEY = 'weeklyWorkData';
+const WEEK_KEY = 'weekNumber';
+
+function getCurrentWeek() {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), 0, 1);
+    const diff = (now - start + ((start.getTimezoneOffset() - now.getTimezoneOffset()) * 60000));
+    const oneWeek = 1000 * 60 * 60 * 24 * 7;
+    return Math.floor(diff / oneWeek);
+}
+
+function getData() {
+    const savedWeek = localStorage.getItem(WEEK_KEY);
+    const currentWeek = getCurrentWeek();
+
+    if (savedWeek !== String(currentWeek)) {
+        // New week → reset
+        localStorage.setItem(WEEK_KEY, currentWeek);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify([]));
+        return [];
+    }
+
+    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || [];
+}
+
+function saveData(data) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
 function calculate() {
     const mode = document.getElementById('mode').value;
-    const breakMinutes = parseFloat(document.getElementById('breakTime').value) || 0;
-    const weekly = parseFloat(document.getElementById('weeklyHours').value) || 0;
+    let breakMinutes = 0;
 
     let workedHours = 0;
 
@@ -92,53 +93,102 @@ function calculate() {
         const outTime = document.getElementById('clockOut').value;
 
         if (!inTime || !outTime) {
-            alert('Please enter clock in and out times');
+            alert('Enter times');
             return;
         }
 
         const start = new Date(`1970-01-01T${inTime}:00`);
         let end = new Date(`1970-01-01T${outTime}:00`);
 
-        // Handle overnight shift
-        if (end < start) {
-            end.setDate(end.getDate() + 1);
-        }
+        if (end < start) end.setDate(end.getDate() + 1);
 
         workedHours = (end - start) / (1000 * 60 * 60);
     } else {
-        workedHours = parseFloat(document.getElementById('manualHours').value) || 0;
+        const manualInput = document.getElementById('manualHours').value;
+        if (!manualInput.includes(':')) {
+            alert('Use format HH:MM');
+            return;
+        }
+        const parts = manualInput.split(':');
+        const h = parseInt(parts[0]) || 0;
+        const m = parseInt(parts[1]) || 0;
+        workedHours = h + (m / 60);
     }
 
-    let netHours = workedHours - (breakMinutes / 60);
+    // Smart break + rounding rules
+    let netHours = workedHours;
+
+    if (workedHours < 6) {
+        // Round down to nearest 0.5 hour
+        netHours = Math.floor(workedHours * 2) / 2;
+        breakMinutes = (workedHours - netHours) * 60;
+    } else if (workedHours === 6) {
+        breakMinutes = 30;
+        netHours = 5.5;
+    } else if (workedHours > 6) {
+        breakMinutes = 45;
+        netHours = workedHours - 0.75;
+    }
+
+    document.getElementById('breakTime').value = breakMinutes.toFixed(0) + ' min';
     if (netHours < 0) netHours = 0;
 
-    const totalWeek = weekly + netHours;
-    const remaining = 20 - totalWeek;
+    const data = getData();
+
+    const entry = {
+        date: new Date().toLocaleDateString(),
+        hours: netHours
+    };
+
+    data.push(entry);
+    saveData(data);
+
+    updateUI();
+}
+
+function updateUI() {
+    const data = getData();
+
+    const total = data.reduce((sum, e) => sum + e.hours, 0);
+    const remaining = 20 - total;
 
     let resultHTML = `
-        <p><strong>Today's Hours:</strong> ${netHours.toFixed(2)} h</p>
-        <p><strong>Weekly Total:</strong> ${totalWeek.toFixed(2)} h</p>
+        <p><strong>Weekly Total:</strong> ${total.toFixed(2)} h</p>
         <p><strong>Remaining:</strong> ${remaining.toFixed(2)} h</p>
     `;
 
-    if (totalWeek > 20) {
-        resultHTML += `<p class="warning">⚠ Exceeds 20 hour weekly limit!</p>`;
+    if (total > 20) {
+        resultHTML += `<p class="warning">⚠ Exceeds 20 hour limit!</p>`;
     }
 
     document.getElementById('result').innerHTML = resultHTML;
+
+    const log = document.getElementById('log');
+    log.innerHTML = '';
+
+    data.forEach(e => {
+        const div = document.createElement('div');
+        div.className = 'entry';
+        div.textContent = `${e.date} - ${e.hours.toFixed(2)} h`;
+        log.appendChild(div);
+    });
+}
+
+function clearWeek() {
+    if (confirm('Clear all weekly data?')) {
+        localStorage.removeItem(STORAGE_KEY);
+        updateUI();
+    }
 }
 
 // Toggle mode
 const modeSelect = document.getElementById('mode');
 modeSelect.addEventListener('change', () => {
-    if (modeSelect.value === 'clock') {
-        document.getElementById('clockInputs').style.display = 'block';
-        document.getElementById('manualInputs').style.display = 'none';
-    } else {
-        document.getElementById('clockInputs').style.display = 'none';
-        document.getElementById('manualInputs').style.display = 'block';
-    }
+    document.getElementById('clockInputs').style.display = modeSelect.value === 'clock' ? 'block' : 'none';
+    document.getElementById('manualInputs').style.display = modeSelect.value === 'manual' ? 'block' : 'none';
 });
+
+updateUI();
 </script>
 
 </body>
